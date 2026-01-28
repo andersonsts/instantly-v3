@@ -6,60 +6,42 @@ import {
   Box,
   Chip,
   Avatar,
-  Divider,
-  IconButton,
 } from '@mui/material';
 import {
   Star,
-  StarBorder,
-  MarkEmailRead,
-  MarkEmailUnread,
 } from '@mui/icons-material';
+import { Email, EmailDirection } from '@/lib/schema';
+import { getInitials, formatEmailDate } from '@/utils/format';
 
-interface EmailProps {
-  id: number;
-  threadId: string;
-  subject: string;
-  from: string;
-  to: string;
-  content: string | null;
-  isRead: boolean;
-  isImportant: boolean;
-  createdAt: Date;
-  updatedAt: Date;
-};
+interface EmailCardProps {
+  email: Email;
+  onClick?: () => void;
+  isSelected?: boolean;
+}
 
-const EmailCard: React.FC<{ email: EmailProps }> = ({ email }) => {
-  const getInitials = (name: string) => {
-    return name.split('@')[0].substring(0, 2).toUpperCase();
-  };
-
-  const formatDate = (date: Date) => {
-    const now = new Date();
-    const emailDate = new Date(date);
-    const diffInHours = (now.getTime() - emailDate.getTime()) / (1000 * 60 * 60);
-
-    if (diffInHours < 24) {
-      return emailDate.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
-    } else {
-      return emailDate.toLocaleDateString();
-    }
-  };
+const EmailCard: React.FC<EmailCardProps> = ({ email, onClick, isSelected = false }) => {
 
   return (
     <Card
       data-testid={`email-card-${email.id}`}
+      onClick={onClick}
       sx={{
         borderRadius: 1,
         boxShadow: email.isRead ? 0 : 1,
-        border: email.isRead ? '1px solid' : '2px solid',
-        borderColor: email.isRead ? 'divider' : 'primary.main',
-        backgroundColor: email.isRead ? 'background.paper' : 'action.hover',
+        border: isSelected ? '2px solid' : email.isRead ? '1px solid' : '2px solid',
+        borderColor: isSelected ? 'primary.main' : email.isRead ? 'divider' : 'primary.main',
+        backgroundColor: isSelected 
+          ? 'rgba(25, 118, 210, 0.08)' 
+          : email.isRead 
+            ? 'background.paper' 
+            : 'action.hover',
         transition: 'all 0.2s ease-in-out',
         cursor: 'pointer',
         '&:hover': {
           boxShadow: 2,
-          backgroundColor: 'action.hover',
+          backgroundColor: isSelected 
+            ? 'rgba(25, 118, 210, 0.12)' 
+            : 'action.hover',
         },
       }}
     >
@@ -115,13 +97,13 @@ const EmailCard: React.FC<{ email: EmailProps }> = ({ email }) => {
 
           <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.5 }}>
             <Typography variant="caption" color="text.secondary" sx={{ fontSize: '0.75rem' }}>
-              {formatDate(email.createdAt)}
+              {formatEmailDate(email.createdAt)}
             </Typography>
             <Box sx={{ display: 'flex', gap: 0.25 }}>
               {email.isImportant && (
                 <Star sx={{ color: 'warning.main', fontSize: '1rem' }} />
               )}
-              {!email.isRead && (
+              {!email.isRead && email.direction === EmailDirection.INCOMING && (
                 <Box sx={{
                   width: 8,
                   height: 8,
@@ -156,7 +138,7 @@ const EmailCard: React.FC<{ email: EmailProps }> = ({ email }) => {
 
         {/* Compact Status */}
         <Box sx={{ display: 'flex', gap: 0.5, justifyContent: 'flex-end' }}>
-          {!email.isRead && (
+          {!email.isRead && email.direction === EmailDirection.INCOMING && (
             <Chip
               label="Unread"
               size="small"
