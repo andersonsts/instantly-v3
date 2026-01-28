@@ -1,8 +1,8 @@
 import { NextRequest } from 'next/server';
 import { db } from '@/lib/database';
 import { emails, EmailDirection, EmailData } from '@/lib/schema';
-import { desc, eq, or, like, sql, and, isNull, isNotNull } from 'drizzle-orm';
-import { getTimestamp, getLatestEmailPerThread } from '@/utils/email';
+import { eq } from 'drizzle-orm';
+import { getEmails } from '@/actions/getEmails';
 
 export async function POST(req: NextRequest): Promise<Response> {
   try {
@@ -50,64 +50,11 @@ export async function POST(req: NextRequest): Promise<Response> {
 export async function GET(req: NextRequest): Promise<Response> {
   try {
     const { searchParams } = new URL(req.url);
-    const searchTerm = searchParams.get('search');
+    const searchTerm = searchParams.get('search') || undefined;
     const filter = searchParams.get('filter') || 'inbox';
-    const threadId = searchParams.get('threadId');
+    const threadId = searchParams.get('threadId') || undefined;
 
-    // Build query conditions
-    const conditions = [];
-
-    // If threadId is provided, return all emails in that thread
-    if (threadId) {
-      conditions.push(eq(emails.threadId, threadId));
-      conditions.push(isNull(emails.deletedAt));
-      const threadEmails = await db
-        .select()
-        .from(emails)
-        .where(and(...conditions))
-        .orderBy(desc(emails.createdAt));
-      return Response.json(threadEmails, { status: 200 });
-    }
-
-    // Apply filter conditions
-    if (filter === 'inbox') {
-      conditions.push(eq(emails.direction, EmailDirection.INCOMING));
-      conditions.push(isNull(emails.deletedAt));
-    } else if (filter === 'important') {
-      conditions.push(eq(emails.isImportant, true));
-      conditions.push(isNull(emails.deletedAt));
-    } else if (filter === 'sent') {
-      conditions.push(eq(emails.direction, EmailDirection.OUTGOING));
-      conditions.push(isNull(emails.deletedAt));
-    } else if (filter === 'trash') {
-      conditions.push(isNotNull(emails.deletedAt));
-    }
-
-    // Apply search filter if provided (SQLite LIKE is case-insensitive by default)
-    if (searchTerm) {
-      const searchPattern = `%${searchTerm}%`;
-      conditions.push(
-        or(
-          like(emails.subject, searchPattern),
-          like(emails.to, searchPattern),
-          sql`COALESCE(${emails.cc}, '') LIKE ${searchPattern}`,
-          sql`COALESCE(${emails.bcc}, '') LIKE ${searchPattern}`,
-          sql`COALESCE(${emails.content}, '') LIKE ${searchPattern}`
-        )!
-      );
-    }
-
-    // Execute query with conditions
-    let allEmails = conditions.length > 0
-      ? await db.select().from(emails).where(and(...conditions)).orderBy(desc(emails.createdAt))
-      : await db.select().from(emails).orderBy(desc(emails.createdAt));
-
-    // Apply threading for inbox filter (after DB query)
-    if (filter === 'inbox') {
-      allEmails = getLatestEmailPerThread(allEmails);
-      // Re-sort after threading to maintain chronological order
-      allEmails.sort((a, b) => getTimestamp(b.createdAt) - getTimestamp(a.createdAt));
-    }
+    const allEmails = await getEmails({ filter, searchTerm, threadId });
 
     return Response.json(allEmails, { status: 200 });
   } catch (error) {
